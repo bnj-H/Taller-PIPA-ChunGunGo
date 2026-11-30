@@ -27,6 +27,8 @@ public class DungeonMinimap : MonoBehaviour
     [SerializeField] private Color unclearedRoomColor = new Color(0.5f, 0.5f, 0.55f, 0.9f);
     [SerializeField] private Color undiscoveredColor = new Color(0.2f, 0.2f, 0.2f, 0.4f);
     [SerializeField] private Color finalRoomColor = new Color(1f, 0.35f, 0.2f, 1f);
+    [SerializeField] private Color finalRoomLockedColor = new Color(0.75f, 0.15f, 0.15f, 0.95f);
+    [SerializeField] private Color finalRoomUnlockedColor = new Color(0.2f, 0.95f, 0.45f, 1f);
 
     private readonly Dictionary<Vector2Int, Image> cellImages = new Dictionary<Vector2Int, Image>();
     private readonly Dictionary<Vector2Int, TMP_Text> cellLabels = new Dictionary<Vector2Int, TMP_Text>();
@@ -47,6 +49,7 @@ public class DungeonMinimap : MonoBehaviour
         {
             subscribedManager.RoomEntered -= OnRoomEntered;
             subscribedManager.RoomCleared -= OnRoomCleared;
+            subscribedManager.FinalRoomUnlocked -= OnFinalRoomUnlocked;
             subscribedManager = null;
         }
     }
@@ -60,11 +63,13 @@ public class DungeonMinimap : MonoBehaviour
         {
             subscribedManager.RoomEntered -= OnRoomEntered;
             subscribedManager.RoomCleared -= OnRoomCleared;
+            subscribedManager.FinalRoomUnlocked -= OnFinalRoomUnlocked;
         }
 
         subscribedManager = manager;
         subscribedManager.RoomEntered += OnRoomEntered;
         subscribedManager.RoomCleared += OnRoomCleared;
+        subscribedManager.FinalRoomUnlocked += OnFinalRoomUnlocked;
     }
 
     public void CreateMinimapUI()
@@ -232,6 +237,20 @@ public class DungeonMinimap : MonoBehaviour
                 activeImg.transform.localScale = Vector3.one * pulse;
             }
         }
+
+        // Si la sala final está desbloqueada pero no despejada, pulsar suavemente para llamar la atención del jugador
+        if (DungeonManager.Instance != null && DungeonManager.Instance.IsFinalRoomUnlocked)
+        {
+            Vector2Int finalCoord = DungeonManager.Instance.FinalRoomCoord;
+            if (cellImages.TryGetValue(finalCoord, out Image finalImg))
+            {
+                if (DungeonManager.Instance.ActiveRoom == null || DungeonManager.Instance.ActiveRoom.GridPos != finalCoord)
+                {
+                    float pulse = 0.95f + Mathf.PingPong(Time.unscaledTime * 2.5f, 0.2f);
+                    finalImg.transform.localScale = Vector3.one * pulse;
+                }
+            }
+        }
     }
 
     private void OnRoomEntered(DungeonRoom room)
@@ -244,6 +263,11 @@ public class DungeonMinimap : MonoBehaviour
         RefreshMinimap();
     }
 
+    private void OnFinalRoomUnlocked()
+    {
+        RefreshMinimap();
+    }
+
     public void RefreshMinimap()
     {
         if (DungeonManager.Instance == null) return;
@@ -251,6 +275,7 @@ public class DungeonMinimap : MonoBehaviour
         IReadOnlyDictionary<Vector2Int, DungeonRoom> allRooms = DungeonManager.Instance.AllRooms;
         Vector2Int finalCoord = DungeonManager.Instance.FinalRoomCoord;
         DungeonRoom active = DungeonManager.Instance.ActiveRoom;
+        bool allPreCleared = DungeonManager.Instance.AreAllPreFinalRoomsCleared();
 
         foreach (KeyValuePair<Vector2Int, DungeonRoom> pair in allRooms)
         {
@@ -276,16 +301,36 @@ public class DungeonMinimap : MonoBehaviour
                 img.color = (coord == finalCoord) ? finalRoomColor : clearedRoomColor;
                 img.transform.localScale = Vector3.one;
             }
+            else if (coord == finalCoord)
+            {
+                // Color para la sala final según si está bloqueada o ya desbloqueada
+                if (allPreCleared || DungeonManager.Instance.IsFinalRoomUnlocked)
+                {
+                    img.color = finalRoomUnlockedColor;
+                }
+                else
+                {
+                    img.color = finalRoomLockedColor;
+                    img.transform.localScale = Vector3.one;
+                }
+            }
             else
             {
-                img.color = (coord == finalCoord) ? new Color(0.8f, 0.25f, 0.2f, 0.8f) : unclearedRoomColor;
+                img.color = unclearedRoomColor;
                 img.transform.localScale = Vector3.one;
             }
         }
 
         if (roomProgressText != null)
         {
-            roomProgressText.text = $"Salas: {DungeonManager.Instance.ClearedRooms} / {DungeonManager.Instance.TotalRooms}";
+            if (allPreCleared || DungeonManager.Instance.IsFinalRoomUnlocked)
+            {
+                roomProgressText.text = $"Salas: {DungeonManager.Instance.ClearedRooms} / {DungeonManager.Instance.TotalRooms} <color=#55FF55>(¡Final abierta!)</color>";
+            }
+            else
+            {
+                roomProgressText.text = $"Salas: {DungeonManager.Instance.ClearedRooms} / {DungeonManager.Instance.TotalRooms} <color=#FF6666>(Final bloqueada)</color>";
+            }
         }
 
         if (levelTitleText != null)

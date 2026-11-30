@@ -15,6 +15,8 @@ public static class DamageImpactVFX
             effectObject.transform.rotation = Quaternion.LookRotation(normal.normalized);
 
         ParticleSystem particles = effectObject.AddComponent<ParticleSystem>();
+        // AddComponent lo deja reproduciendo; hay que detenerlo antes de cambiar 'duration' (si no, Unity lanza una advertencia).
+        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = particles.main;
         main.duration = 0.25f;
         main.loop = false;

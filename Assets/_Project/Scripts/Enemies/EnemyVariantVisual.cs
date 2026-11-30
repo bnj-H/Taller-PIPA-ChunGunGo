@@ -8,6 +8,8 @@ public sealed class EnemyVariantVisual : MonoBehaviour
     [SerializeField] private float[] movementSpeeds = new float[0];
     [SerializeField] private float[] healthValues = new float[0];
     [SerializeField] private int[] contactDamages = new int[0];
+    [Tooltip("Un AnimatorController por variante, en el mismo orden que visualPrefabs.")]
+    [SerializeField] private RuntimeAnimatorController[] animatorControllers = new RuntimeAnimatorController[0];
 
     public void Configure(GameObject[] visuals, float[] heights, float[] speeds, float[] health, int[] damages)
     {
@@ -18,7 +20,7 @@ public sealed class EnemyVariantVisual : MonoBehaviour
         contactDamages = damages;
     }
 
-    private void Start()
+private void Start()
     {
         int variant = ChooseVariant();
         HidePreviousVisual();
@@ -32,7 +34,9 @@ public sealed class EnemyVariantVisual : MonoBehaviour
         visual.transform.localPosition = Vector3.zero;
         visual.transform.localRotation = Quaternion.identity;
         visual.transform.localScale = Vector3.one;
-        FitVisualToCollider(visual, GetHeight(variant));
+        // lossyScale permite que un enemigo escalado (ej. el campeón de la sala final) se vea más grande, no solo su collider.
+        FitVisualToCollider(visual, GetHeight(variant) * Mathf.Max(0.01f, transform.lossyScale.y));
+        AttachAnimation(visual, variant);
     }
 
     private int ChooseVariant()
@@ -59,12 +63,17 @@ public sealed class EnemyVariantVisual : MonoBehaviour
         return -1;
     }
 
-    private void HidePreviousVisual()
+private void HidePreviousVisual()
     {
         Renderer[] renderers = GetComponentsInChildren<Renderer>(true);
         for (int i = 0; i < renderers.Length; i++)
             if (renderers[i] != null && renderers[i].transform != transform)
                 renderers[i].enabled = false;
+
+        // El prefab conserva su cangrejo original oculto; se apaga su Animator para no gastar CPU animándolo.
+        Animator[] hiddenAnimators = GetComponentsInChildren<Animator>(true);
+        for (int i = 0; i < hiddenAnimators.Length; i++)
+            if (hiddenAnimators[i] != null) hiddenAnimators[i].enabled = false;
     }
 
     private void ApplyCombatStats(int variant)
@@ -91,7 +100,7 @@ public sealed class EnemyVariantVisual : MonoBehaviour
         for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
         if (bounds.size.y <= 0.001f) return;
 
-        visual.transform.localScale = Vector3.one * (desiredHeight / bounds.size.y);
+        visual.transform.localScale *= desiredHeight / bounds.size.y;
         bounds = renderers[0].bounds;
         for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
 
@@ -100,6 +109,21 @@ public sealed class EnemyVariantVisual : MonoBehaviour
         visual.transform.position += new Vector3(transform.position.x - bounds.center.x,
             floorY - bounds.min.y, transform.position.z - bounds.center.z);
     }
+
+private void AttachAnimation(GameObject visual, int variant)
+    {
+        if (!IsValid(animatorControllers, variant) || animatorControllers[variant] == null) return;
+
+        Animator animator = visual.GetComponentInChildren<Animator>();
+        if (animator == null) animator = visual.AddComponent<Animator>();
+        animator.runtimeAnimatorController = animatorControllers[variant];
+        animator.applyRootMotion = false;
+
+        EnemyAnimationDriver driver = GetComponent<EnemyAnimationDriver>();
+        if (driver == null) driver = gameObject.AddComponent<EnemyAnimationDriver>();
+        driver.Bind(animator);
+    }
+
 
     private float GetHeight(int index) => IsValid(visualHeights, index) ? Mathf.Max(0.1f, visualHeights[index]) : 1.4f;
     private static bool IsValid<T>(T[] values, int index) => values != null && index >= 0 && index < values.Length;

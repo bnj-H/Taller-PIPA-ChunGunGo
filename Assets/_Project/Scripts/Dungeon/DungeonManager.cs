@@ -1,11 +1,14 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
 /// Procedurally generates an Isaac-style interconnected grid of rooms for Level 1,
 /// manages room progression, combat triggers, minimap data, and the final room clear.
+/// Locks access to the final room until all prior rooms have been fully cleared.
 /// </summary>
 public class DungeonManager : MonoBehaviour
 {
@@ -47,18 +50,62 @@ public class DungeonManager : MonoBehaviour
     private int totalKills;
     private float startTime;
     private bool levelCompleted;
+    private bool isFinalRoomUnlocked;
 
     public int TotalRooms => targetRoomCount;
-    public int ClearedRooms => clearedRoomsCount;
+    public int ClearedRooms => levelCompleted ? targetRoomCount : clearedRoomsCount;
     public int TotalKills => totalKills;
     public float ElapsedTime => Time.time - startTime;
     public DungeonRoom ActiveRoom => activeRoom;
     public IReadOnlyDictionary<Vector2Int, DungeonRoom> AllRooms => rooms;
     public Vector2Int FinalRoomCoord => finalRoomCoord;
     public bool IsLevelCompleted => levelCompleted;
+    public bool IsFinalRoomUnlocked => isFinalRoomUnlocked;
+
+    /// <summary>Total de salas de combate que se deben limpiar antes de la sala final.</summary>
+    public int TotalCombatRooms
+    {
+        get
+        {
+            int count = 0;
+            foreach (KeyValuePair<Vector2Int, DungeonRoom> pair in rooms)
+            {
+                if (pair.Value.Type == RoomType.Combat) count++;
+            }
+            return count;
+        }
+    }
+
+    /// <summary>Cantidad de salas de combate actualmente limpiadas.</summary>
+    public int ClearedCombatRooms
+    {
+        get
+        {
+            int count = 0;
+            foreach (KeyValuePair<Vector2Int, DungeonRoom> pair in rooms)
+            {
+                if (pair.Value.Type == RoomType.Combat && pair.Value.IsCleared) count++;
+            }
+            return count;
+        }
+    }
+
+    /// <summary>Indica si todas las salas previas a la final (inicio y combate) han sido completadas.</summary>
+    public bool AreAllPreFinalRoomsCleared()
+    {
+        foreach (KeyValuePair<Vector2Int, DungeonRoom> pair in rooms)
+        {
+            if (pair.Value.Type == RoomType.Combat && !pair.Value.IsCleared)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 
     public event Action<DungeonRoom> RoomEntered;
     public event Action<DungeonRoom> RoomCleared;
+    public event Action FinalRoomUnlocked;
     public event Action LevelFinished;
 
     private void Awake()
@@ -132,6 +179,7 @@ public class DungeonManager : MonoBehaviour
         // 1. Generate room coordinates on a grid (Random Walk with branching)
         generatedCoords.Clear();
         rooms.Clear();
+        isFinalRoomUnlocked = false;
 
         Vector2Int startCoord = Vector2Int.zero;
         generatedCoords.Add(startCoord);
@@ -182,6 +230,9 @@ public class DungeonManager : MonoBehaviour
             BuildDoorwayIfNeighbor(room, coord, Vector2Int.right, "Door_East");
             BuildDoorwayIfNeighbor(room, coord, Vector2Int.left, "Door_West");
         }
+
+        // 5. Bloquear el acceso a la sala final con la pared roja hasta limpiar todas las salas
+        InitializeFinalRoomLock();
 
         // Reveal adjacent rooms to Start on minimap
         if (rooms.TryGetValue(startCoord, out DungeonRoom startRoom))
@@ -240,11 +291,11 @@ public class DungeonManager : MonoBehaviour
         // Visual Presentation Banners
         if (type == RoomType.Start)
         {
-            CreateRoomBanner(roomObj, "NIVEL 1: ENTRADA", "Explora las salas y encuentra la salida\nWASD: Moverse  |  Click Izq: Disparar");
+            CreateRoomBanner(roomObj, "NIVEL 1: ENTRADA", "Explora y limpia todas las salas para abrir la Sala Final\nWASD: Moverse  |  Click Izq: Disparar");
         }
         else if (type == RoomType.Final)
         {
-            CreateRoomBanner(roomObj, "★ SALA FINAL ★", "Elimina a los guardianes para activar el portal");
+            CreateRoomBanner(roomObj, "SALA FINAL", "Elimina a los guardianes para activar el portal");
             GameObject portal = CreateExitPortal(roomObj);
             roomComponent.SetPortalObject(portal);
         }
@@ -257,8 +308,6 @@ public class DungeonManager : MonoBehaviour
         if (healthPickupPrefab == null) return;
 
         int count = type == RoomType.Final ? 2 : 1;
-        // Fixed safe pads keep pickups away from the room corners and central
-        // cover while a coordinate-based offset gives each room a different layout.
         float side = ((coord.x + coord.y) & 1) == 0 ? 1f : -1f;
         for (int i = 0; i < count; i++)
         {
@@ -455,37 +504,55 @@ public class DungeonManager : MonoBehaviour
 
     private void DressRoom(GameObject roomObj, Vector2Int coord, RoomType type)
     {
-        float halfW = roomDimensions.x * 0.5f - 2f;
-        float halfD = roomDimensions.y * 0.5f - 2f;
+        float limitX = roomDimensions.x * 0.5f - (wallThickness * 0.5f + 0.3f);
+        float limitZ = roomDimensions.y * 0.5f - (wallThickness * 0.5f + 0.3f);
 
-        Vector3[] corners = {
-            new Vector3(-halfW, 0f, halfD),
-            new Vector3(halfW, 0f, halfD),
-            new Vector3(-halfW, 0f, -halfD),
-            new Vector3(halfW, 0f, -halfD)
+        Vector2[] corners = {
+            new Vector2(-limitX, limitZ),
+            new Vector2(limitX, limitZ),
+            new Vector2(-limitX, -limitZ),
+            new Vector2(limitX, -limitZ)
         };
 
         for (int i = 0; i < corners.Length; i++)
         {
             GameObject prefabToUse = (i % 2 == 0) ? rockPrefab : bushPrefab;
-            if (prefabToUse != null)
-            {
-                GameObject prop = Instantiate(prefabToUse, roomObj.transform);
-                prop.transform.localPosition = corners[i];
-                prop.transform.localRotation = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
-            }
+            PlaceProp(roomObj.transform, prefabToUse, corners[i], true, limitX, limitZ);
         }
 
         if (type == RoomType.Combat && rockPrefab != null)
         {
-            Vector3 rockPos1 = new Vector3(-halfW * 0.45f, 0f, 0f);
-            Vector3 rockPos2 = new Vector3(halfW * 0.45f, 0f, 0f);
-
-            GameObject r1 = Instantiate(rockPrefab, roomObj.transform);
-            r1.transform.localPosition = rockPos1;
-            GameObject r2 = Instantiate(rockPrefab, roomObj.transform);
-            r2.transform.localPosition = rockPos2;
+            float coverX = (roomDimensions.x * 0.5f - 2f) * 0.45f;
+            PlaceProp(roomObj.transform, rockPrefab, new Vector2(-coverX, 0f), false, limitX, limitZ);
+            PlaceProp(roomObj.transform, rockPrefab, new Vector2(coverX, 0f), false, limitX, limitZ);
         }
+    }
+
+    private void PlaceProp(Transform room, GameObject prefab, Vector2 localXZ, bool randomYaw, float limitX, float limitZ)
+    {
+        if (prefab == null) return;
+
+        GameObject prop = Instantiate(prefab, room);
+        Quaternion yaw = Quaternion.Euler(0f, randomYaw ? UnityEngine.Random.Range(0f, 360f) : 0f, 0f);
+        prop.transform.rotation = yaw * prefab.transform.rotation;
+        prop.transform.position = room.position + new Vector3(localXZ.x, 0f, localXZ.y);
+
+        Renderer[] renderers = prop.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0) return;
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+
+        Vector3 shift = new Vector3(0f, room.position.y - bounds.min.y, 0f);
+        float minX = room.position.x - limitX;
+        float maxX = room.position.x + limitX;
+        float minZ = room.position.z - limitZ;
+        float maxZ = room.position.z + limitZ;
+        if (bounds.max.x > maxX) shift.x = maxX - bounds.max.x;
+        else if (bounds.min.x < minX) shift.x = minX - bounds.min.x;
+        if (bounds.max.z > maxZ) shift.z = maxZ - bounds.max.z;
+        else if (bounds.min.z < minZ) shift.z = minZ - bounds.min.z;
+        prop.transform.position += shift;
     }
 
     private GameObject CreateExitPortal(GameObject parent)
@@ -542,6 +609,85 @@ public class DungeonManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Bloquea las puertas de la sala final con la pared roja al generar el nivel
+    /// y configura el indicador visual de bloqueo que muestra el progreso de salas restantes.
+    /// </summary>
+    private void InitializeFinalRoomLock()
+    {
+        if (!rooms.TryGetValue(finalRoomCoord, out DungeonRoom finalRoom)) return;
+
+        isFinalRoomUnlocked = false;
+        finalRoom.LockAllDoors();
+
+        string lockTitle = "<color=#FF3333>SALA FINAL BLOQUEADA</color>";
+        string lockSubtitle = $"Limpia todas las salas primero ({ClearedCombatRooms}/{TotalCombatRooms})";
+
+        IReadOnlyList<DungeonDoor> doorsList = finalRoom.Doors;
+        for (int i = 0; i < doorsList.Count; i++)
+        {
+            DungeonDoor door = doorsList[i];
+            if (door == null) continue;
+
+            GameObject bannerObj = new GameObject("FinalDoorLockBanner");
+            bannerObj.transform.SetParent(door.transform, false);
+            bannerObj.transform.localPosition = new Vector3(0f, 1.85f, 0f);
+            bannerObj.transform.localRotation = Quaternion.Euler(30f, 45f, 0f);
+
+            TextMeshPro tmp = bannerObj.AddComponent<TextMeshPro>();
+            tmp.text = $"<b>{lockTitle}</b>\n<size=70%><color=#FFDD88>{lockSubtitle}</color></size>";
+            tmp.fontSize = 4.2f;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.rectTransform.sizeDelta = new Vector2(8f, 2.2f);
+
+            door.SetLockBanner(bannerObj, tmp);
+        }
+    }
+
+    /// <summary>
+    /// Actualiza el texto de los indicadores de bloqueo en las puertas de la sala final.
+    /// </summary>
+    private void UpdateFinalRoomLockBanners()
+    {
+        if (isFinalRoomUnlocked) return;
+        if (!rooms.TryGetValue(finalRoomCoord, out DungeonRoom finalRoom)) return;
+
+        string lockTitle = "<color=#FF3333>SALA FINAL BLOQUEADA</color>";
+        string lockSubtitle = $"Limpia todas las salas primero ({ClearedCombatRooms}/{TotalCombatRooms})";
+
+        IReadOnlyList<DungeonDoor> doorsList = finalRoom.Doors;
+        for (int i = 0; i < doorsList.Count; i++)
+        {
+            if (doorsList[i] != null)
+            {
+                doorsList[i].UpdateLockText(lockTitle, lockSubtitle);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Desbloquea el acceso a la sala final: retira la pared roja, oculta los carteles de bloqueo
+    /// y emite feedback sonoro y visual para alertar al jugador.
+    /// </summary>
+    public void UnlockFinalRoom()
+    {
+        if (isFinalRoomUnlocked) return;
+        isFinalRoomUnlocked = true;
+
+        if (rooms.TryGetValue(finalRoomCoord, out DungeonRoom finalRoom))
+        {
+            finalRoom.UnlockAllDoors();
+        }
+
+        if (AudioManager.Instance != null)
+        {
+            AudioManager.Instance.PlayHit();
+        }
+
+        ShowScreenNotification("¡SALA FINAL DESBLOQUEADA!", "Has despejado todas las salas. El acceso a la Sala Final está abierto.");
+        FinalRoomUnlocked?.Invoke();
+    }
+
     public void NotifyRoomEntered(DungeonRoom room)
     {
         activeRoom = room;
@@ -553,8 +699,15 @@ public class DungeonManager : MonoBehaviour
     public void NotifyRoomCleared(DungeonRoom room)
     {
         clearedRoomsCount++;
-        totalKills += room.AliveEnemyCount;
+        totalKills += room.EnemiesDefeated;
         RoomCleared?.Invoke(room);
+
+        UpdateFinalRoomLockBanners();
+
+        if (!isFinalRoomUnlocked && AreAllPreFinalRoomsCleared())
+        {
+            UnlockFinalRoom();
+        }
     }
 
     private void RevealNeighbors(Vector2Int coord)
@@ -581,5 +734,75 @@ public class DungeonManager : MonoBehaviour
 
         Time.timeScale = 0f;
         LevelFinished?.Invoke();
+    }
+
+    /// <summary>
+    /// Muestra una notificación temporal elegante en la interfaz de usuario de la pantalla.
+    /// </summary>
+    public void ShowScreenNotification(string title, string subtitle)
+    {
+        StartCoroutine(ScreenNotificationRoutine(title, subtitle));
+    }
+
+    private IEnumerator ScreenNotificationRoutine(string title, string subtitle)
+    {
+        Canvas canvas = FindObjectOfType<Canvas>();
+        if (canvas == null) yield break;
+
+        GameObject bannerObj = new GameObject("ScreenNotificationBanner");
+        bannerObj.transform.SetParent(canvas.transform, false);
+
+        RectTransform rt = bannerObj.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 0.82f);
+        rt.anchorMax = new Vector2(0.5f, 0.82f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(580f, 75f);
+        rt.anchoredPosition = Vector2.zero;
+
+        Image bg = bannerObj.AddComponent<Image>();
+        bg.color = new Color(0.08f, 0.12f, 0.18f, 0.92f);
+
+        CanvasGroup cg = bannerObj.AddComponent<CanvasGroup>();
+        cg.alpha = 0f;
+
+        GameObject textObj = new GameObject("Text");
+        textObj.transform.SetParent(bannerObj.transform, false);
+        RectTransform textRt = textObj.AddComponent<RectTransform>();
+        textRt.anchorMin = Vector2.zero;
+        textRt.anchorMax = Vector2.one;
+        textRt.sizeDelta = Vector2.zero;
+        textRt.anchoredPosition = Vector2.zero;
+
+        TextMeshProUGUI tmp = textObj.AddComponent<TextMeshProUGUI>();
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.text = $"<size=115%><b><color=#55FF55>{title}</color></b></size>\n<size=80%><color=#EAEAEA>{subtitle}</color></size>";
+        tmp.fontSize = 20f;
+        tmp.font = TMP_Settings.defaultFontAsset;
+
+        // Fade in
+        float duration = 0.35f;
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.unscaledDeltaTime;
+            cg.alpha = Mathf.Clamp01(t / duration);
+            yield return null;
+        }
+        cg.alpha = 1f;
+
+        // Hold
+        yield return new WaitForSecondsRealtime(3.0f);
+
+        // Fade out
+        duration = 0.45f;
+        t = 0f;
+        while (t < duration)
+        {
+            t += Time.unscaledDeltaTime;
+            cg.alpha = Mathf.Clamp01(1f - (t / duration));
+            yield return null;
+        }
+
+        Destroy(bannerObj);
     }
 }

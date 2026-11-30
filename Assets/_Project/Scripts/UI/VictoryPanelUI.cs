@@ -37,8 +37,8 @@ public class VictoryPanelUI : MonoBehaviour
         int minutes = Mathf.FloorToInt(elapsed / 60f);
         int seconds = Mathf.FloorToInt(elapsed % 60f);
 
-        int rooms = DungeonManager.Instance.ClearedRooms;
         int totalRooms = DungeonManager.Instance.TotalRooms;
+        int rooms = DungeonManager.Instance.IsLevelCompleted ? totalRooms : DungeonManager.Instance.ClearedRooms;
         int score = GameManager.Instance != null ? GameManager.Instance.Score : 0;
 
         if (titleText != null)

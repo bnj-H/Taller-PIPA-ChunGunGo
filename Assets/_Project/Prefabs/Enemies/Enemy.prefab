@@ -149,8 +149,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 9b18a6a9281fd894eaa26bcd3de3d5ff, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   speed: 3
   stunTime: 0.4
   stopChaseBelowY: -4.5
@@ -174,8 +174,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5f211b40867f74943ae2caa13521434f, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   maxHealth: 3
   killY: -5
   current: 0
@@ -189,8 +189,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3b1fe5bb7e989934e9255ea70ad3c2a1, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   damage: 1
   cooldown: 1
 --- !u!114 &-1586025460781913501
@@ -203,8 +203,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 418a9c5ee2305ec46a903039f693d608, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   isPlayer: 0
 --- !u!114 &5620464792858007939
 MonoBehaviour:
@@ -216,8 +216,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5fdf8055ee3639842a4c314a74315605, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   visualPrefabs:
   - {fileID: 919132149155446097, guid: 53f658d0db307bd48888fdf337471006, type: 3}
   - {fileID: 919132149155446097, guid: 50e7c9d711c65094ba6fe6611028a372, type: 3}
@@ -239,6 +239,11 @@ MonoBehaviour:
   - 4
   - 5
   contactDamages: 01000000010000000100000002000000
+  animatorControllers:
+  - {fileID: 9100000, guid: b86affdc2eb356d4ba9f191b924818b0, type: 2}
+  - {fileID: 9100000, guid: fd608d5322b5b6f4baa8d0c5814d2edb, type: 2}
+  - {fileID: 9100000, guid: 02a3e934e6cbd2a43955d3f423465833, type: 2}
+  - {fileID: 9100000, guid: 121ca81615a93d245abb415df47f270a, type: 2}
 --- !u!1001 &4350163239847208900
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -320,7 +325,7 @@ Animator:
   m_ApplyRootMotion: 0
   m_LinearVelocityBlending: 0
   m_StabilizeFeet: 0
-  m_WarningMessage:
+  m_WarningMessage: 
   m_HasTransformHierarchy: 1
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0

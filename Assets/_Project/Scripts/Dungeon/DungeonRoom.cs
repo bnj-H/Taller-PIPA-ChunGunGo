@@ -29,6 +29,9 @@ public class DungeonRoom : MonoBehaviour
     private bool combatStarted;
 
     public int AliveEnemyCount => aliveEnemies.Count;
+    public int EnemiesDefeated { get; private set; }
+    public IReadOnlyList<DungeonDoor> Doors => doors;
+    private const float MinSpawnClearance = 6f;
 
     public void Setup(Vector2Int gridPos, RoomType type, Vector2 size, GameObject enemyPref, int enemies)
     {
@@ -65,6 +68,12 @@ public class DungeonRoom : MonoBehaviour
 
     public void OnPlayerEnter()
     {
+        // Seguridad: la sala final no debe activar combate si aún no se han limpiado todas las salas anteriores
+        if (Type == RoomType.Final && DungeonManager.Instance != null && !DungeonManager.Instance.AreAllPreFinalRoomsCleared())
+        {
+            return;
+        }
+
         IsActiveRoom = true;
         IsDiscovered = true;
 
@@ -92,7 +101,7 @@ public class DungeonRoom : MonoBehaviour
         SpawnRoomEnemies();
     }
 
-    private void LockAllDoors()
+    public void LockAllDoors()
     {
         for (int i = 0; i < doors.Count; i++)
         {
@@ -100,7 +109,7 @@ public class DungeonRoom : MonoBehaviour
         }
     }
 
-    private void UnlockAllDoors()
+    public void UnlockAllDoors()
     {
         for (int i = 0; i < doors.Count; i++)
         {
@@ -119,12 +128,14 @@ public class DungeonRoom : MonoBehaviour
         int count = enemyCount;
         float halfW = roomSize.x * 0.35f;
         float halfD = roomSize.y * 0.35f;
+        GameObject playerObject = GameObject.FindWithTag("Player");
+        Transform player = playerObject != null ? playerObject.transform : null;
+        List<Vector3> taken = new List<Vector3>();
 
         for (int i = 0; i < count; i++)
         {
-            float offsetX = UnityEngine.Random.Range(-halfW, halfW);
-            float offsetZ = UnityEngine.Random.Range(-halfD, halfD);
-            Vector3 spawnPos = transform.position + new Vector3(offsetX, 0.5f, offsetZ);
+            Vector3 spawnPos = PickSpawnPosition(player, taken, halfW, halfD);
+            taken.Add(spawnPos);
 
             GameObject enemy = Instantiate(enemyPrefab, spawnPos, Quaternion.identity, transform);
             enemy.name = $"Enemy_Room_{GridPos.x}_{GridPos.y}_{i}";
@@ -149,12 +160,39 @@ public class DungeonRoom : MonoBehaviour
         }
     }
 
+    /// <summary>Elige un punto de aparición lejos del jugador y de los enemigos ya colocados (evita que aparezcan encima de ti al entrar).</summary>
+    private Vector3 PickSpawnPosition(Transform player, List<Vector3> taken, float halfW, float halfD)
+    {
+        Vector3 best = transform.position + new Vector3(0f, 0.5f, 0f);
+        float bestScore = float.NegativeInfinity;
+
+        for (int attempt = 0; attempt < 12; attempt++)
+        {
+            Vector3 candidate = transform.position + new Vector3(
+                UnityEngine.Random.Range(-halfW, halfW), 0.5f, UnityEngine.Random.Range(-halfD, halfD));
+
+            float score = player != null ? Vector3.Distance(candidate, player.position) : MinSpawnClearance * 2f;
+            for (int t = 0; t < taken.Count; t++)
+                score = Mathf.Min(score, Vector3.Distance(candidate, taken[t]) * 2f);
+
+            if (score >= MinSpawnClearance) return candidate;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = candidate;
+            }
+        }
+
+        return best;
+    }
+
     private void OnEnemyDied(Health enemy)
     {
         if (enemy != null)
         {
             enemy.Died -= OnEnemyDied;
             aliveEnemies.Remove(enemy);
+            EnemiesDefeated++;
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.AddScore(25);
