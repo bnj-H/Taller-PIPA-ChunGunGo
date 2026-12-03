@@ -324,14 +324,15 @@ public class DungeonManager : MonoBehaviour
     {
         GameObject bannerObj = new GameObject("RoomBanner");
         bannerObj.transform.SetParent(parent.transform, false);
-        bannerObj.transform.localPosition = new Vector3(0f, 3.8f, roomDimensions.y * 0.4f);
+        bannerObj.transform.localPosition = new Vector3(0f, 4.35f, roomDimensions.y * 0.24f);
         bannerObj.transform.localRotation = Quaternion.Euler(30f, 45f, 0f);
 
         TextMeshPro tmp = bannerObj.AddComponent<TextMeshPro>();
         tmp.text = $"<b>{title}</b>\n<size=65%><color=#AADDFF>{subtitle}</color></size>";
-        tmp.fontSize = 6.5f;
+        tmp.fontSize = 6.2f;
         tmp.alignment = TextAlignmentOptions.Center;
-        tmp.rectTransform.sizeDelta = new Vector2(16f, 4.5f);
+        tmp.enableWordWrapping = false;
+        tmp.rectTransform.sizeDelta = new Vector2(22f, 5f);
     }
 
     private void BuildRoomWalls(GameObject roomObj, Vector2Int coord)
@@ -583,6 +584,18 @@ public class DungeonManager : MonoBehaviour
         if (ringRen != null && portalMaterial != null) ringRen.sharedMaterial = portalMaterial;
         Destroy(ring.GetComponent<Collider>());
 
+        // Glow light + rising portal particles
+        GameObject lightObj = new GameObject("PortalLight");
+        lightObj.transform.SetParent(portalObj.transform, false);
+        lightObj.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+        Light portalLight = lightObj.AddComponent<Light>();
+        portalLight.type = LightType.Point;
+        portalLight.color = new Color(0.2f, 0.9f, 1f);
+        portalLight.range = 7.5f;
+        portalLight.intensity = 2.4f;
+
+        CreatePortalParticles(portalObj.transform);
+
         // Trigger Collider
         BoxCollider trigger = portalObj.AddComponent<BoxCollider>();
         trigger.isTrigger = true;
@@ -593,6 +606,41 @@ public class DungeonManager : MonoBehaviour
         exitPortal.Setup(ring.transform);
 
         return portalObj;
+    }
+
+    private static void CreatePortalParticles(Transform parent)
+    {
+        GameObject vfxObj = new GameObject("PortalParticles");
+        vfxObj.transform.SetParent(parent, false);
+        vfxObj.transform.localPosition = new Vector3(0f, 0.35f, 0f);
+
+        ParticleSystem ps = vfxObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.duration = 2f;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 1.8f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(1.1f, 2.2f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.2f);
+        main.startColor = new ParticleSystem.MinMaxGradient(
+            new Color(0.25f, 0.95f, 1f, 0.9f),
+            new Color(0.65f, 1f, 0.9f, 0.9f));
+        main.maxParticles = 48;
+
+        var emission = ps.emission;
+        emission.rateOverTime = 18f;
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Circle;
+        shape.radius = 1.15f;
+        shape.rotation = new Vector3(-90f, 0f, 0f);
+
+        var renderer = ps.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
+        if (shader != null) renderer.material = new Material(shader);
+
+        ps.Play();
     }
 
     private void SetupPlayerPosition()
@@ -761,6 +809,7 @@ public class DungeonManager : MonoBehaviour
 
         Image bg = bannerObj.AddComponent<Image>();
         bg.color = new Color(0.08f, 0.12f, 0.18f, 0.92f);
+        bg.raycastTarget = false;
 
         CanvasGroup cg = bannerObj.AddComponent<CanvasGroup>();
         cg.alpha = 0f;
@@ -778,31 +827,36 @@ public class DungeonManager : MonoBehaviour
         tmp.text = $"<size=115%><b><color=#55FF55>{title}</color></b></size>\n<size=80%><color=#EAEAEA>{subtitle}</color></size>";
         tmp.fontSize = 20f;
         tmp.font = TMP_Settings.defaultFontAsset;
+        tmp.raycastTarget = false;
 
         // Fade in
         float duration = 0.35f;
         float t = 0f;
         while (t < duration)
         {
+            if (cg == null) yield break;
             t += Time.unscaledDeltaTime;
             cg.alpha = Mathf.Clamp01(t / duration);
             yield return null;
         }
+        if (cg == null) yield break;
         cg.alpha = 1f;
 
         // Hold
         yield return new WaitForSecondsRealtime(3.0f);
+        if (cg == null) yield break;
 
         // Fade out
         duration = 0.45f;
         t = 0f;
         while (t < duration)
         {
+            if (cg == null) yield break;
             t += Time.unscaledDeltaTime;
             cg.alpha = Mathf.Clamp01(1f - (t / duration));
             yield return null;
         }
 
-        Destroy(bannerObj);
+        if (bannerObj != null) Destroy(bannerObj);
     }
 }

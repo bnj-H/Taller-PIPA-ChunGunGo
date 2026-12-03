@@ -19,7 +19,12 @@ public class GameManager : MonoBehaviour
     [Header("Game Over")]
     [SerializeField] private GameObject gameOverPanel;
     [SerializeField] private TMP_Text finalScoreText;
-    [SerializeField] private Button restartButton;
+    [SerializeField] private Button restartButton;    [SerializeField] private Button mainMenuButton;
+    [SerializeField] private TMP_Text highScoreText;
+    [SerializeField] private string mainMenuSceneName = "MainMenu";
+
+    private const string HighScoreKey = "ChunGunGo.HighScore";
+
 
     public int Score => score;
     public bool IsPlaying { get; private set; }
@@ -34,6 +39,7 @@ public class GameManager : MonoBehaviour
 
         if (gameOverPanel != null) gameOverPanel.SetActive(false);
         if (restartButton != null) restartButton.onClick.AddListener(Restart);
+        if (mainMenuButton != null) mainMenuButton.onClick.AddListener(GoToMainMenu);
     }
 
     private void OnEnable()
@@ -71,7 +77,20 @@ public class GameManager : MonoBehaviour
             AudioManager.Instance.PlayGameOver();
         }
 
-        if (finalScoreText != null) finalScoreText.text = "Puntaje final: " + score;
+        bool isNewRecord = TrySaveHighScore(score);
+        int best = GetHighScore();
+        if (finalScoreText != null)
+        {
+            finalScoreText.text = highScoreText != null
+                ? $"Puntaje final: {score}"
+                : $"Puntaje final: {score}\n<size=72%><color=#9BD3E6>Mejor puntaje: {best}{(isNewRecord && score > 0 ? "  ¡NUEVO RÉCORD!" : "")}</color></size>";
+        }
+        if (highScoreText != null)
+        {
+            highScoreText.text = isNewRecord && score > 0
+                ? $"¡NUEVO RÉCORD! Mejor puntaje: {best}"
+                : $"Mejor puntaje: {best}";
+        }
         if (gameOverPanel != null) gameOverPanel.SetActive(true);
         Time.timeScale = 0f;
     }
@@ -81,4 +100,31 @@ public class GameManager : MonoBehaviour
         Time.timeScale = 1f;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
+
+    public void GoToMainMenu()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(string.IsNullOrWhiteSpace(mainMenuSceneName) ? "MainMenu" : mainMenuSceneName, LoadSceneMode.Single);
+    }
+
+    public static int GetHighScore()
+    {
+        try { return Mathf.Max(0, PlayerPrefs.GetInt(HighScoreKey, 0)); }
+        catch (System.Exception) { return 0; }
+    }
+
+    public static bool TrySaveHighScore(int newScore)
+    {
+        int clamped = Mathf.Max(0, newScore);
+        int currentBest = GetHighScore();
+        if (clamped <= currentBest) return false;
+        try
+        {
+            PlayerPrefs.SetInt(HighScoreKey, clamped);
+            PlayerPrefs.Save();
+        }
+        catch (System.Exception) { }
+        return true;
+    }
+
 }

@@ -20,3 +20,11 @@
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Unity build artifacts
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+
+# Capturas de agentes IA (manage_camera output_folder="Captures")
+/Captures/
