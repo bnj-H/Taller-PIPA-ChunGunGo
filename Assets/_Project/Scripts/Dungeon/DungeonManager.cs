@@ -39,6 +39,9 @@ public class DungeonManager : MonoBehaviour
     [SerializeField] private Material doorOpenMaterial;
     [SerializeField] private Material portalMaterial;
 
+    [Header("Forest Dressing")]
+    [SerializeField] private ForestDresser forestDresser;
+
     [Header("UI Reference")]
     [SerializeField] private GameObject victoryPanel;
 
@@ -163,6 +166,10 @@ public class DungeonManager : MonoBehaviour
             Shader standardShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             portalMaterial = new Material(standardShader) { color = new Color(0.1f, 0.85f, 0.95f) };
         }
+
+        if (forestDresser == null) forestDresser = GetComponent<ForestDresser>();
+        if (forestDresser == null) forestDresser = gameObject.AddComponent<ForestDresser>();
+        forestDresser.Initialize();
     }
 
     private static T AssetDatabaseLoad<T>(string path) where T : UnityEngine.Object
@@ -231,7 +238,10 @@ public class DungeonManager : MonoBehaviour
             BuildDoorwayIfNeighbor(room, coord, Vector2Int.left, "Door_West");
         }
 
-        // 5. Bloquear el acceso a la sala final con la pared roja hasta limpiar todas las salas
+        // 5. Ambientar el conjunto como bosque low-poly (suelo, lindes, puentes, atmósfera)
+        DecorateForest();
+
+        // 6. Bloquear el acceso a la sala final con la pared roja hasta limpiar todas las salas
         InitializeFinalRoomLock();
 
         // Reveal adjacent rooms to Start on minimap
@@ -240,6 +250,94 @@ public class DungeonManager : MonoBehaviour
             startRoom.MarkDiscovered();
             activeRoom = startRoom;
             RevealNeighbors(startCoord);
+        }
+    }
+
+    /// <summary>
+    /// Aplica la ambientación de bosque sobre el dungeon ya generado. Es puramente visual:
+    /// conserva colliders de muros, suelos y puertas, y no toca spawns ni progresión.
+    /// </summary>
+private void DecorateForest()
+    {
+        if (forestDresser == null) return;
+        forestDresser.Initialize();
+
+        Vector2 min = new Vector2(float.MaxValue, float.MaxValue);
+        Vector2 max = new Vector2(float.MinValue, float.MinValue);
+        foreach (KeyValuePair<Vector2Int, DungeonRoom> pair in rooms)
+        {
+            Vector3 p = pair.Value.transform.position;
+            min.x = Mathf.Min(min.x, p.x - roomDimensions.x * 0.5f);
+            min.y = Mathf.Min(min.y, p.z - roomDimensions.y * 0.5f);
+            max.x = Mathf.Max(max.x, p.x + roomDimensions.x * 0.5f);
+            max.y = Mathf.Max(max.y, p.z + roomDimensions.y * 0.5f);
+        }
+
+        forestDresser.BuildGround(min, max);
+        List<Bounds> protectedAreas = BuildForestClearanceZones(forestDresser.ExteriorClearance);
+
+        foreach (KeyValuePair<Vector2Int, DungeonRoom> pair in rooms)
+        {
+            DressRoomWalls(pair.Value.transform);
+            forestDresser.DressRoom(pair.Value.transform, pair.Value.Type, roomDimensions, pair.Key);
+        }
+
+        forestDresser.ScatterExterior(min, max, protectedAreas);
+        forestDresser.ApplyAtmosphere();
+    }
+
+private List<Bounds> BuildForestClearanceZones(float clearance)
+    {
+        List<Bounds> protectedAreas = new List<Bounds>(rooms.Count + generatedCoords.Count * 2);
+        const float height = 20f;
+
+        foreach (KeyValuePair<Vector2Int, DungeonRoom> pair in rooms)
+        {
+            Vector3 center = pair.Value.transform.position;
+            Vector3 size = new Vector3(roomDimensions.x + clearance * 2f, height, roomDimensions.y + clearance * 2f);
+            protectedAreas.Add(new Bounds(center, size));
+        }
+
+        foreach (Vector2Int coord in generatedCoords)
+        {
+            Vector3 center = new Vector3(coord.x * spacingX, 0f, coord.y * spacingZ);
+            if (generatedCoords.Contains(coord + Vector2Int.up))
+            {
+                float gap = Mathf.Max(0f, spacingZ - roomDimensions.y);
+                Vector3 hallCenter = center + new Vector3(0f, 0f, roomDimensions.y * 0.5f + gap * 0.5f);
+                Vector3 hallSize = new Vector3(corridorWidth + clearance * 2f, height, gap + clearance * 2f);
+                protectedAreas.Add(new Bounds(hallCenter, hallSize));
+            }
+
+            if (generatedCoords.Contains(coord + Vector2Int.right))
+            {
+                float gap = Mathf.Max(0f, spacingX - roomDimensions.x);
+                Vector3 hallCenter = center + new Vector3(roomDimensions.x * 0.5f + gap * 0.5f, 0f, 0f);
+                Vector3 hallSize = new Vector3(gap + clearance * 2f, height, corridorWidth + clearance * 2f);
+                protectedAreas.Add(new Bounds(hallCenter, hallSize));
+            }
+        }
+
+        return protectedAreas;
+    }
+
+
+    /// <summary>Oculta el renderer de los muros (conservando su collider) y planta su linde de árboles.</summary>
+    private void DressRoomWalls(Transform room)
+    {
+        List<Transform> walls = new List<Transform>();
+        for (int i = 0; i < room.childCount; i++)
+        {
+            Transform child = room.GetChild(i);
+            if (child.name == "Wall") walls.Add(child);
+        }
+
+        for (int i = 0; i < walls.Count; i++)
+        {
+            Transform wall = walls[i];
+            Renderer renderer = wall.GetComponent<Renderer>();
+            if (renderer != null) renderer.enabled = false;
+            forestDresser.DressWallSegment(room, wall.localPosition, wall.localScale);
         }
     }
 
@@ -270,8 +368,12 @@ public class DungeonManager : MonoBehaviour
         floor.transform.localScale = new Vector3(roomDimensions.x, roomDimensions.y, 1f);
 
         Renderer floorRenderer = floor.GetComponent<Renderer>();
-        if (floorRenderer != null && floorMaterial != null)
-            floorRenderer.sharedMaterial = floorMaterial;
+        if (floorRenderer != null)
+        {
+            Material roomFloor = forestDresser != null ? forestDresser.PickFloor(coord) : null;
+            if (roomFloor != null) floorRenderer.sharedMaterial = roomFloor;
+            else if (floorMaterial != null) floorRenderer.sharedMaterial = floorMaterial;
+        }
 
         // BoxCollider on floor
         Destroy(floor.GetComponent<MeshCollider>());
@@ -460,6 +562,12 @@ public class DungeonManager : MonoBehaviour
         door.Setup(barrier, col, ren, doorLockedMaterial, doorOpenMaterial);
         room.AddDoor(door);
 
+        if (forestDresser != null)
+        {
+            bool alongX = dir == Vector2Int.up || dir == Vector2Int.down;
+            forestDresser.StyleDoorBarrier(barrier, barrierSize, alongX);
+        }
+
         // Build connecting hallway floor between this room and the neighbor
         if (dir == Vector2Int.up || dir == Vector2Int.right)
         {
@@ -501,6 +609,9 @@ public class DungeonManager : MonoBehaviour
         BoxCollider bc = hallwayFloor.AddComponent<BoxCollider>();
         bc.size = new Vector3(1f, 1f, 0.2f);
         bc.center = new Vector3(0f, 0f, 0.1f);
+
+        if (forestDresser != null)
+            forestDresser.BuildBridge(hallwayCenter, dir == Vector2Int.up);
     }
 
     private void DressRoom(GameObject roomObj, Vector2Int coord, RoomType type)
@@ -508,19 +619,8 @@ public class DungeonManager : MonoBehaviour
         float limitX = roomDimensions.x * 0.5f - (wallThickness * 0.5f + 0.3f);
         float limitZ = roomDimensions.y * 0.5f - (wallThickness * 0.5f + 0.3f);
 
-        Vector2[] corners = {
-            new Vector2(-limitX, limitZ),
-            new Vector2(limitX, limitZ),
-            new Vector2(-limitX, -limitZ),
-            new Vector2(limitX, -limitZ)
-        };
-
-        for (int i = 0; i < corners.Length; i++)
-        {
-            GameObject prefabToUse = (i % 2 == 0) ? rockPrefab : bushPrefab;
-            PlaceProp(roomObj.transform, prefabToUse, corners[i], true, limitX, limitZ);
-        }
-
+        // La vegetación del perímetro la coloca ForestDresser. Aquí solo quedan las
+        // rocas de cobertura centrales para conservar el ritmo de combate original.
         if (type == RoomType.Combat && rockPrefab != null)
         {
             float coverX = (roomDimensions.x * 0.5f - 2f) * 0.45f;

@@ -1446,7 +1446,7 @@ CapsuleCollider:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 455622440}
-  m_Material: {fileID: 1896638405}
+  m_Material: {fileID: 682032175}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -2325,6 +2325,18 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 5532e0af9183a3942a653051b34e91c5, type: 3}
+--- !u!134 &682032175
+PhysicMaterial:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: ' (Instance) (Instance)'
+  dynamicFriction: 0.6
+  staticFriction: 0.6
+  bounciness: 0
+  frictionCombine: 0
+  bounceCombine: 0
 --- !u!1001 &686296097
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -5727,18 +5739,6 @@ MonoBehaviour:
   treeGroundOffset: 0
   bushGroundOffset: 0
   rockGroundOffset: 0.19
---- !u!134 &1896638405
-PhysicMaterial:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: 
-  dynamicFriction: 0.6
-  staticFriction: 0.6
-  bounciness: 0
-  frictionCombine: 0
-  bounceCombine: 0
 --- !u!1 &1906999459
 GameObject:
   m_ObjectHideFlags: 0
@@ -6633,6 +6633,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2112984834}
   - component: {fileID: 2112984833}
+  - component: {fileID: 2112984835}
   m_Layer: 0
   m_Name: DungeonManager
   m_TagString: Untagged
@@ -6671,6 +6672,7 @@ MonoBehaviour:
   doorLockedMaterial: {fileID: 2100000, guid: 003ce3afa72285748b9297a0c2cc9a88, type: 2}
   doorOpenMaterial: {fileID: 2100000, guid: 6c9c424623829ff459da1051eb7a9d51, type: 2}
   portalMaterial: {fileID: 2100000, guid: 30b46eccd02abf24fbfbe7f42f7690ae, type: 2}
+  forestDresser: {fileID: 2112984835}
   victoryPanel: {fileID: 372529855}
 --- !u!4 &2112984834
 Transform:
@@ -6687,6 +6689,73 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2112984835
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2112984832}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 02fe317c357df204cb88266ceee9f6e7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  treePrefab: {fileID: 919132149155446097, guid: a1822368c7b3f904b8adf1d623a9843d, type: 3}
+  treeFruitPrefab: {fileID: 919132149155446097, guid: 5b8791dd667e60e468bf7e2ca1d46c6f, type: 3}
+  bushPrefab: {fileID: 919132149155446097, guid: 0efd563e97ce5eb43a2cafdcb60c158e, type: 3}
+  bushFruitPrefab: {fileID: 919132149155446097, guid: db660f072fb46bc419596fbdf701cde9, type: 3}
+  rockPrefab: {fileID: 919132149155446097, guid: a8884d43641e4e74e904da718b1785e8, type: 3}
+  rockTallPrefab: {fileID: 919132149155446097, guid: c6acd9e61e2d3f846a9f2a567fbc9362, type: 3}
+  grassPrefab: {fileID: 919132149155446097, guid: 9fe908275a421364e8f48a455c8a376d, type: 3}
+  plantPrefab: {fileID: 919132149155446097, guid: a8508a2e53ef26047885a786771f52da, type: 3}
+  kayKitTrees:
+  - {fileID: 919132149155446097, guid: 20ac15b64fee7ed4eae2c6f2ffa78225, type: 3}
+  - {fileID: 919132149155446097, guid: 20f8fa0ad4dd847459a0bf43809ad36f, type: 3}
+  - {fileID: 919132149155446097, guid: b6c7244a350bfe6419749925178e3da9, type: 3}
+  - {fileID: 919132149155446097, guid: 964b4f33a0045124cadebbfdfa5062b7, type: 3}
+  - {fileID: 919132149155446097, guid: bdf3c390def47a64697406225c70b763, type: 3}
+  kayKitBushes:
+  - {fileID: 919132149155446097, guid: 183f78c8b8ff29545aeee421932d2eaf, type: 3}
+  - {fileID: 919132149155446097, guid: 3a57ca225ab55fa41b818e1407986ae5, type: 3}
+  - {fileID: 919132149155446097, guid: 9847256b0f71043478fcfa6ec94ecfd1, type: 3}
+  - {fileID: 919132149155446097, guid: c1de62441dc40b948a3e4eb426b46d0c, type: 3}
+  kayKitRocks:
+  - {fileID: 919132149155446097, guid: 0f19f80702e55e44ebdb56fa6285a2cf, type: 3}
+  - {fileID: 919132149155446097, guid: 9a6d044289ff2ac4b8b86d3dc7279b78, type: 3}
+  - {fileID: 919132149155446097, guid: eb45f0f3095fae1488775898653026e6, type: 3}
+  kayKitGrass:
+  - {fileID: 919132149155446097, guid: d5a6fafa5b7e39942856a9432e63080c, type: 3}
+  - {fileID: 919132149155446097, guid: 98cb63e5e408ce74a8fef9f07469aa9d, type: 3}
+  kayKitLogs:
+  - {fileID: 919132149155446097, guid: 5b76c418d07622047978fe970093e977, type: 3}
+  - {fileID: 919132149155446097, guid: 930a844bc4be15a4bb91a78b1b14b59c, type: 3}
+  kayKitForestMaterial: {fileID: 2100000, guid: 8b80129ef73fb3a41bb50de28c4ba7a4, type: 2}
+  kayKitResourceBitsMaterial: {fileID: 2100000, guid: d12e67d498cdc8347902d7b2daf2d621, type: 2}
+  groundMaterial: {fileID: 2100000, guid: b7846767535d89c49974b00956eea054, type: 2}
+  borderMaterial: {fileID: 2100000, guid: f06eb78b743bc0f478b517075fe949c7, type: 2}
+  woodMaterial: {fileID: 2100000, guid: e30fa4c9ffff96746ad262431cc0b78f, type: 2}
+  floorA: {fileID: 2100000, guid: 9b856232f970bb84785d6a9e973252ec, type: 2}
+  floorB: {fileID: 2100000, guid: 19eaedbb06186844d835e241d17b1eb2, type: 2}
+  floorC: {fileID: 2100000, guid: 5889055da260a6f4cb2a2e4a53b8e68e, type: 2}
+  treeLineSpacing: 5.2
+  treeLineOffset: 3
+  treeMinScale: 0.58
+  treeMaxScale: 0.78
+  fruitTreeChance: 0.12
+  propSpacing: 2.9
+  propSkipChance: 0.32
+  exteriorRadius: 55
+  exteriorSpacing: 6.5
+  exteriorClearance: 4.2
+  enableAtmosphere: 1
+  skyColor: {r: 0.72, g: 0.8, b: 0.69, a: 1}
+  fogColor: {r: 0.72, g: 0.8, b: 0.69, a: 1}
+  ambientSky: {r: 0.6, g: 0.7, b: 0.58, a: 1}
+  ambientEquator: {r: 0.42, g: 0.5, b: 0.4, a: 1}
+  ambientGround: {r: 0.2, g: 0.24, b: 0.18, a: 1}
+  fogStart: 38
+  fogEnd: 92
 --- !u!21 &2116709051
 Material:
   serializedVersion: 8
