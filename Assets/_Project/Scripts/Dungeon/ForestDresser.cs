@@ -65,9 +65,28 @@ public class ForestDresser : MonoBehaviour
 
     private Material[] floors;
     private bool initialized;
+    private readonly List<LevelGrassDetails.PropAnchor> propAnchors = new List<LevelGrassDetails.PropAnchor>(256);
 
     public bool IsReady => (kayKitTrees != null && kayKitTrees.Length > 0) || (treePrefab != null && bushPrefab != null && rockPrefab != null);
     public float ExteriorClearance => exteriorClearance;
+    public IReadOnlyList<LevelGrassDetails.PropAnchor> PropAnchors => propAnchors;
+
+    public void ClearPropAnchors()
+    {
+        propAnchors.Clear();
+    }
+
+    private void RegisterPropAnchor(Transform parent, Vector3 localPos, float innerClearRadius, float lushRadius, float strength)
+    {
+        Vector3 worldPos = parent != null ? parent.TransformPoint(localPos) : localPos;
+        propAnchors.Add(new LevelGrassDetails.PropAnchor
+        {
+            xz = new Vector2(worldPos.x, worldPos.z),
+            innerClearRadius = innerClearRadius,
+            lushRadius = lushRadius,
+            strength = strength
+        });
+    }
     public void Initialize()
     {
         if (initialized) return;
@@ -186,23 +205,23 @@ public void ScatterExterior(Vector2 min, Vector2 max, List<Bounds> protectedArea
     }
 
 
-    /// <summary>Manchas de césped de distinto tono para romper la planitud del suelo.</summary>
+    /// <summary>Manchas de césped de distinto tono verde para romper la planitud del suelo.</summary>
 private void ScatterGroundPatches(Vector2 min, Vector2 max)
     {
         System.Random rng = new System.Random(Hash(Vector2Int.zero, 733));
-        Vector2 expandedMin = min - new Vector2(24f, 24f);
-        Vector2 expandedMax = max + new Vector2(24f, 24f);
+        Vector2 expandedMin = min - new Vector2(46f, 46f);
+        Vector2 expandedMax = max + new Vector2(46f, 46f);
 
-        for (int i = 0; i < 84; i++)
+        for (int i = 0; i < 110; i++)
         {
             float x = Rand(rng, expandedMin.x, expandedMax.x);
             float z = Rand(rng, expandedMin.y, expandedMax.y);
-            float radius = Rand(rng, 1.9f, 4.2f);
+            float radius = Rand(rng, 2.2f, 4.8f);
 
             GameObject patch = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             patch.name = "GroundPatch";
             patch.transform.SetParent(transform, false);
-            patch.transform.position = new Vector3(x, -0.018f, z);
+            patch.transform.position = new Vector3(x, -0.042f, z);
             patch.transform.rotation = Quaternion.Euler(0f, Rand(rng, 0f, 360f), 0f);
             patch.transform.localScale = new Vector3(radius, 0.008f, radius * Rand(rng, 0.7f, 1.3f));
 
@@ -215,11 +234,10 @@ private void ScatterGroundPatches(Vector2 min, Vector2 max)
 
 private Material PatchMaterial(System.Random rng)
     {
-        if (borderMaterial != null && rng.NextDouble() < 0.18) return borderMaterial;
         if (floors == null) return groundMaterial;
 
         double roll = rng.NextDouble();
-        Material chosen = roll < 0.34 ? floorA : roll < 0.67 ? floorB : floorC;
+        Material chosen = roll < 0.32 ? floorA : roll < 0.64 ? floorC : groundMaterial;
         return chosen != null ? chosen : groundMaterial;
     }
 
@@ -569,6 +587,8 @@ public void BuildBridge(Vector3 worldCenter, bool alongZ)
         tree.transform.localRotation = Quaternion.Euler(0f, yaw, 0f) * prefab.transform.localRotation;
         tree.transform.localScale = prefab.transform.localScale * (scale * speciesScale);
         if (usesKayKit) ApplyMaterial(tree, kayKitForestMaterial);
+
+        RegisterPropAnchor(room, localPos, 0.70f * scale, 4.2f * scale + 1.2f, 1.0f);
     }
 
     private GameObject PickTreeVariant(System.Random rng, out float speciesScale)
@@ -615,6 +635,7 @@ public void BuildBridge(Vector3 worldCenter, bool alongZ)
 
     private void SpawnBush(Transform parent, Vector3 localPos, float scale, float yaw, System.Random rng)
     {
+        RegisterPropAnchor(parent, localPos, 0.45f * scale + 0.15f, 2.4f + scale, 0.90f);
         GameObject kayKit = PickFrom(kayKitBushes, rng);
         if (kayKit != null)
         {
@@ -640,6 +661,7 @@ public void BuildBridge(Vector3 worldCenter, bool alongZ)
 
     private void SpawnRock(Transform parent, Vector3 localPos, float scale, float yaw, System.Random rng)
     {
+        RegisterPropAnchor(parent, localPos, 0.55f * scale + 0.15f, 2.2f + scale, 0.65f);
         GameObject kayKit = PickFrom(kayKitRocks, rng);
         if (kayKit != null)
         {
@@ -652,6 +674,7 @@ public void BuildBridge(Vector3 worldCenter, bool alongZ)
 
     private void SpawnLogOrStump(Transform parent, Vector3 localPos, System.Random rng)
     {
+        RegisterPropAnchor(parent, localPos, 0.50f, 2.3f, 0.70f);
         GameObject logPrefab = PickFrom(kayKitLogs, rng);
         if (logPrefab != null)
         {

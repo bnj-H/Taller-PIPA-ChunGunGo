@@ -42,6 +42,9 @@ public class DungeonManager : MonoBehaviour
     [Header("Forest Dressing")]
     [SerializeField] private ForestDresser forestDresser;
 
+    [Header("Terrain Details (hierba)")]
+    [SerializeField] private LevelGrassDetails levelGrass;
+
     [Header("UI Reference")]
     [SerializeField] private GameObject victoryPanel;
 
@@ -261,6 +264,7 @@ private void DecorateForest()
     {
         if (forestDresser == null) return;
         forestDresser.Initialize();
+        forestDresser.ClearPropAnchors();
 
         Vector2 min = new Vector2(float.MaxValue, float.MaxValue);
         Vector2 max = new Vector2(float.MinValue, float.MinValue);
@@ -283,6 +287,7 @@ private void DecorateForest()
         }
 
         forestDresser.ScatterExterior(min, max, protectedAreas);
+        PaintTerrainGrass(min, max);
         forestDresser.ApplyAtmosphere();
     }
 
@@ -320,6 +325,67 @@ private List<Bounds> BuildForestClearanceZones(float clearance)
 
         return protectedAreas;
     }
+
+/// <summary>
+    /// Pinta la hierba de Terrain Details en exterior y bordes/esquinas de salas, respetando puentes,
+    /// puertas, centro de combate y arboles/rocas colocados.
+    /// </summary>
+    private void PaintTerrainGrass(Vector2 min, Vector2 max)
+    {
+        if (levelGrass == null) levelGrass = FindObjectOfType<LevelGrassDetails>();
+        if (levelGrass == null) return;
+
+        List<LevelGrassDetails.RoomArea> roomAreas = new List<LevelGrassDetails.RoomArea>(rooms.Count);
+        foreach (KeyValuePair<Vector2Int, DungeonRoom> pair in rooms)
+        {
+            Vector2Int coord = pair.Key;
+            Vector3 c = pair.Value.transform.position;
+            roomAreas.Add(new LevelGrassDetails.RoomArea
+            {
+                bounds = new Rect(
+                    c.x - roomDimensions.x * 0.5f,
+                    c.z - roomDimensions.y * 0.5f,
+                    roomDimensions.x,
+                    roomDimensions.y),
+                isFinal = pair.Value.Type == RoomType.Final,
+                hasNorthDoor = generatedCoords.Contains(coord + Vector2Int.up),
+                hasSouthDoor = generatedCoords.Contains(coord + Vector2Int.down),
+                hasEastDoor = generatedCoords.Contains(coord + Vector2Int.right),
+                hasWestDoor = generatedCoords.Contains(coord + Vector2Int.left),
+                corridorWidth = corridorWidth,
+                wallThickness = wallThickness
+            });
+        }
+
+        List<Rect> blockedPaths = new List<Rect>(generatedCoords.Count * 2);
+        const float railPad = 0.45f;
+        const float doorApron = 2.2f;
+        foreach (Vector2Int coord in generatedCoords)
+        {
+            Vector3 center = new Vector3(coord.x * spacingX, 0f, coord.y * spacingZ);
+            if (generatedCoords.Contains(coord + Vector2Int.up))
+            {
+                float gap = Mathf.Max(0f, spacingZ - roomDimensions.y);
+                blockedPaths.Add(new Rect(
+                    center.x - (corridorWidth * 0.5f + railPad),
+                    center.z + roomDimensions.y * 0.5f - doorApron,
+                    corridorWidth + railPad * 2f,
+                    gap + doorApron * 2f));
+            }
+            if (generatedCoords.Contains(coord + Vector2Int.right))
+            {
+                float gap = Mathf.Max(0f, spacingX - roomDimensions.x);
+                blockedPaths.Add(new Rect(
+                    center.x + roomDimensions.x * 0.5f - doorApron,
+                    center.z - (corridorWidth * 0.5f + railPad),
+                    gap + doorApron * 2f,
+                    corridorWidth + railPad * 2f));
+            }
+        }
+
+        levelGrass.Build(min, max, roomAreas, blockedPaths, forestDresser != null ? forestDresser.PropAnchors : null);
+    }
+
 
 
     /// <summary>Oculta el renderer de los muros (conservando su collider) y planta su linde de árboles.</summary>
